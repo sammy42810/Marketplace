@@ -2,6 +2,7 @@ import {ObjectId} from 'mongodb';
 import {HttpError} from './auth.js';
 import {getDb} from './mongo.js';
 import {syncListing} from '../search/sync.js';
+import {notifyPriceDrop} from './watchlist.js';
 
 const CATEGORIES = ['electronics', 'furniture', 'textbooks', 'clothing', 'tickets', 'sports', 'home', 'other'];
 const CONDITIONS = ['new', 'like-new', 'good', 'fair', 'poor'];
@@ -303,13 +304,24 @@ export async function updateListing(id, body, user) {
 
   const listings = await listingsCollection();
   const listing = await findOwnedListing(listings, id, user);
-  const updated = await listings.findOneAndUpdate(
+  const updatedAt = new Date();
+
+  const previous = await listings.findOneAndUpdate(
     stillChangeable(listing),
-    {$set: {...changes, updatedAt: new Date()}},
-    {returnDocument: 'after'}
+    {$set: {...changes, updatedAt}},
+    {returnDocument: 'before'}
   );
-  if (!updated) throw new HttpError(409, LOCKED);
+
+  if (!previous) throw new HttpError(409, LOCKED);
+
+  const updated = {...previous, ...changes, updatedAt};
+
   await syncListing(updated);
+
+  if (updated.price < previous.price) {
+    await notifyPriceDrop(previous, updated);
+  }
+
   return serialize(updated);
 }
 

@@ -2,6 +2,7 @@ import {cache} from 'react';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import MessageSellerButton from '@/components/MessageSellerButton';
+import WatchlistButton from '@/components/WatchlistButton';
 import {HttpError} from '@/lib/server/auth';
 import {getListing, getSellerRating} from '@/lib/server/listings';
 import {ROUTES} from '@/lib/routes';
@@ -20,7 +21,11 @@ const dateTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   timeZoneName: 'short'
 });
-const dateOnly = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeZone: 'America/New_York'});
+
+const dateOnly = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeZone: 'America/New_York'
+});
 
 const loadListing = cache(async (id) => {
   try {
@@ -35,7 +40,9 @@ const loadListing = cache(async (id) => {
 export async function generateMetadata({params}) {
   const {id} = await params;
   const {listing} = await loadListing(id);
-  return listing ? {title: listing.title, description: listing.description?.slice(0, 160)} : {title: 'Listing'};
+  return listing
+    ? {title: listing.title, description: listing.description?.slice(0, 160)}
+    : {title: 'Listing'};
 }
 
 function saleState(listing, now) {
@@ -59,10 +66,18 @@ function SellerCard({seller, rating}) {
   }
 
   const name = seller.displayName || 'Seller';
+
   return (
     <div className={styles.seller}>
       {seller.photoUrl ? (
-        <img className={styles.avatar} src={seller.photoUrl} alt='' width={48} height={48} referrerPolicy='no-referrer' />
+        <img
+          className={styles.avatar}
+          src={seller.photoUrl}
+          alt=''
+          width={48}
+          height={48}
+          referrerPolicy='no-referrer'
+        />
       ) : (
         <span className={styles.avatar} aria-hidden='true'>
           {name.charAt(0).toUpperCase()}
@@ -70,7 +85,10 @@ function SellerCard({seller, rating}) {
       )}
       <div>
         <p className={styles.sellerLabel}>Sold by</p>
-        <Link href={ROUTES.profile(seller._id)} className={styles.sellerName}>
+        <Link
+          href={ROUTES.profile(seller._id)}
+          className={styles.sellerName}
+        >
           {name}
         </Link>
         <p className={styles.rating}>
@@ -80,7 +98,8 @@ function SellerCard({seller, rating}) {
                 ★
               </span>
               <strong>{rating.average.toFixed(1)}</strong>
-              <span className='sr-only'> out of 5</span> ({rating.count} {rating.count === 1 ? 'review' : 'reviews'})
+              <span className='sr-only'> out of 5</span>
+              {' '}({rating.count} {rating.count === 1 ? 'review' : 'reviews'})
             </>
           ) : (
             'No reviews yet'
@@ -108,18 +127,34 @@ export default async function ListingPage({params}) {
 
   const now = new Date();
   const state = saleState(listing, now);
-  const rating = await getSellerRating(listing.seller?._id).catch(() => ({average: null, count: 0}));
+  const rating = await getSellerRating(listing.seller?._id)
+    .catch(() => ({average: null, count: 0}));
+
   const isAuction = listing.saleType === 'auction';
   const hasBid = isAuction && listing.currentBid != null;
-  const timeLeft = state === 'live' ? formatDuration(listing.endsAt, now) : null;
-  const urgent = state === 'live' && new Date(listing.endsAt).getTime() - now.getTime() < 60 * 60 * 1000;
-  const shownPrice = state === 'sold' && listing.soldPrice != null ? listing.soldPrice : hasBid ? listing.currentBid : listing.price;
+  const timeLeft = state === 'live'
+    ? formatDuration(listing.endsAt, now)
+    : null;
+
+  const urgent = state === 'live' &&
+    new Date(listing.endsAt).getTime() - now.getTime() < 60 * 60 * 1000;
+
+  const shownPrice = state === 'sold' && listing.soldPrice != null
+    ? listing.soldPrice
+    : hasBid
+      ? listing.currentBid
+      : listing.price;
+
   const secondaryActions = (
     <div className={styles.secondary}>
-      <MessageSellerButton listingId={listing._id} sellerId={listing.sellerId} />
-      <button type='button' className='btn btn-quiet' disabled>
-        Watch
-      </button>
+      <MessageSellerButton
+        listingId={listing._id}
+        sellerId={listing.sellerId}
+      />
+      <WatchlistButton
+        listingId={listing._id}
+        sellerId={listing.sellerId}
+      />
     </div>
   );
 
@@ -130,6 +165,7 @@ export default async function ListingPage({params}) {
           This item has been sold.
         </p>
       )}
+
       {state === 'ended' && (
         <p className={`${styles.banner} ${styles.bannerEnded}`} role='status'>
           This auction has ended.
@@ -144,21 +180,43 @@ export default async function ListingPage({params}) {
         <aside className={styles.panel}>
           <div className={styles.tags}>
             {listing.category && (
-              <Link href={ROUTES.category(listing.category)} className={styles.tagLink}>
+              <Link
+                href={ROUTES.category(listing.category)}
+                className={styles.tagLink}
+              >
                 {formatLabel(listing.category)}
               </Link>
             )}
-            {listing.condition && <span className={styles.tagPlain}>{formatLabel(listing.condition)}</span>}
-            {isAuction && <span className={styles.tagAuction}>Auction</span>}
+
+            {listing.condition && (
+              <span className={styles.tagPlain}>
+                {formatLabel(listing.condition)}
+              </span>
+            )}
+
+            {isAuction && (
+              <span className={styles.tagAuction}>Auction</span>
+            )}
           </div>
 
           <h1 className={styles.title}>{listing.title}</h1>
 
           <div className={styles.priceBlock}>
             <span className={styles.priceLabel}>
-              {state === 'sold' ? 'Sold for' : !isAuction ? 'Price' : !hasBid ? 'Starting bid' : state === 'ended' ? 'Final bid' : 'Current bid'}
+              {state === 'sold'
+                ? 'Sold for'
+                : !isAuction
+                  ? 'Price'
+                  : !hasBid
+                    ? 'Starting bid'
+                    : state === 'ended'
+                      ? 'Final bid'
+                      : 'Current bid'}
             </span>
-            <span className={styles.price}>{formatPrice(shownPrice)}</span>
+
+            <span className={styles.price}>
+              {formatPrice(shownPrice)}
+            </span>
           </div>
 
           {isAuction && state !== 'sold' && (
@@ -167,32 +225,42 @@ export default async function ListingPage({params}) {
                 <div className={urgent ? styles.urgent : undefined}>
                   <dt>Ends in</dt>
                   <dd>
-                    <time dateTime={new Date(listing.endsAt).toISOString()}>{timeLeft}</time>
+                    <time dateTime={new Date(listing.endsAt).toISOString()}>
+                      {timeLeft}
+                    </time>
                   </dd>
                 </div>
               )}
+
               {state === 'upcoming' && (
                 <div>
                   <dt>Bidding opens</dt>
                   <dd>
-                    <time dateTime={new Date(listing.startsAt).toISOString()}>{dateTime.format(new Date(listing.startsAt))}</time>
+                    <time dateTime={new Date(listing.startsAt).toISOString()}>
+                      {dateTime.format(new Date(listing.startsAt))}
+                    </time>
                   </dd>
                 </div>
               )}
+
               {listing.endsAt && state !== 'live' && (
                 <div>
                   <dt>{state === 'ended' ? 'Ended' : 'Ends'}</dt>
                   <dd>
-                    <time dateTime={new Date(listing.endsAt).toISOString()}>{dateTime.format(new Date(listing.endsAt))}</time>
+                    <time dateTime={new Date(listing.endsAt).toISOString()}>
+                      {dateTime.format(new Date(listing.endsAt))}
+                    </time>
                   </dd>
                 </div>
               )}
+
               {state === 'live' && (
                 <div>
                   <dt>Closes</dt>
                   <dd>{dateTime.format(new Date(listing.endsAt))}</dd>
                 </div>
               )}
+
               {listing.minIncrement != null && (
                 <div>
                   <dt>Min. increment</dt>
@@ -203,7 +271,11 @@ export default async function ListingPage({params}) {
           )}
 
           {state === 'offer' && (
-            <OfferPanel listingId={listing._id} sellerId={listing.sellerId} price={listing.price}>
+            <OfferPanel
+              listingId={listing._id}
+              sellerId={listing.sellerId}
+              price={listing.price}
+            >
               {secondaryActions}
             </OfferPanel>
           )}
@@ -217,6 +289,8 @@ export default async function ListingPage({params}) {
             </div>
           )}
 
+          {state === 'upcoming' && secondaryActions}
+
           <SellerCard seller={listing.seller} rating={rating} />
         </aside>
 
@@ -228,6 +302,7 @@ export default async function ListingPage({params}) {
 
           <section aria-labelledby='listing-details'>
             <h2 id='listing-details'>Details</h2>
+
             <dl className={styles.details}>
               {listing.category && (
                 <div>
@@ -235,26 +310,32 @@ export default async function ListingPage({params}) {
                   <dd>{formatLabel(listing.category)}</dd>
                 </div>
               )}
+
               {listing.condition && (
                 <div>
                   <dt>Condition</dt>
                   <dd>{formatLabel(listing.condition)}</dd>
                 </div>
               )}
+
               <div>
                 <dt>Sale type</dt>
                 <dd>{formatLabel(listing.saleType)}</dd>
               </div>
+
               {listing.zip && (
                 <div>
                   <dt>Location</dt>
                   <dd>ZIP {listing.zip}</dd>
                 </div>
               )}
+
               <div>
                 <dt>Listed</dt>
                 <dd>
-                  <time dateTime={new Date(listing.createdAt).toISOString()}>{dateOnly.format(new Date(listing.createdAt))}</time>
+                  <time dateTime={new Date(listing.createdAt).toISOString()}>
+                    {dateOnly.format(new Date(listing.createdAt))}
+                  </time>
                 </dd>
               </div>
             </dl>
