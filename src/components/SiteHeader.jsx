@@ -5,11 +5,12 @@ import Link from 'next/link';
 import {usePathname, useRouter} from 'next/navigation';
 import {useAuth} from '@/context/AuthContext';
 import {ROUTES} from '@/lib/routes';
+import NotificationBell from './NotificationBell';
+import SearchBox from './SearchBox';
 
 const SIGNED_IN_LINKS = [
   {href: ROUTES.inbox, label: 'Inbox'},
-  {href: ROUTES.watchlist, label: 'Watchlist'},
-  {href: ROUTES.notifications, label: 'Notifications'}
+  {href: ROUTES.watchlist, label: 'Watchlist'}
 ];
 
 function NavLink({href, pathname, children}) {
@@ -93,23 +94,20 @@ export default function SiteHeader() {
           Marketplace
         </Link>
 
-        <form className='header-search' role='search' action={ROUTES.search} method='get'>
-          <label htmlFor='site-search' className='sr-only'>
-            Search listings
-          </label>
-          <input id='site-search' type='search' name='q' placeholder='Search listings' autoComplete='off' />
-          <button type='submit'>Search</button>
-        </form>
+        <SearchBox />
 
-        <button
-          type='button'
-          className='btn btn-quiet menu-toggle'
-          aria-expanded={menuOpen}
-          aria-controls='site-nav'
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? 'Close' : 'Menu'}
-        </button>
+        <div className='header-tools'>
+          {!loading && user && <NotificationBell />}
+          <button
+            type='button'
+            className='btn btn-quiet menu-toggle'
+            aria-expanded={menuOpen}
+            aria-controls='site-nav'
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? 'Close' : 'Menu'}
+          </button>
+        </div>
 
         <nav id='site-nav' className='site-nav' aria-label='Main' data-open={menuOpen}>
           {!loading &&

@@ -1,5 +1,6 @@
 import { getDb, getMongoClient } from "./mongo.js";
 import { createNotification, emitSavedNotification } from "./notifications.js";
+import { syncListing } from "../search/sync.js";
 
 export async function runAuctionJob() {
   const db = await getDb();
@@ -8,16 +9,31 @@ export async function runAuctionJob() {
   const now = new Date();
 
   // start auctions that have reached their start time
-  await listings.updateMany(
-    {
+  const scheduled = await listings
+    .find({
       saleType: "auction",
       status: "scheduled",
       startsAt: { $lte: now },
-    },
-    {
-      $set: { status: "active", updatedAt: now },
-    },
-  );
+    })
+    .toArray();
+
+  for (const auction of scheduled) {
+    const started = await listings.findOneAndUpdate(
+      {
+        _id: auction._id,
+        status: "scheduled",
+        startsAt: { $lte: now },
+      },
+      {
+        $set: { status: "active", updatedAt: now },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (started) {
+      await syncListing(started);
+    }
+  }
 
   // find auctions that have ended
   const expired = await listings
@@ -34,7 +50,7 @@ export async function runAuctionJob() {
     const session = client.startSession();
 
     try {
-      const notifications = await session.withTransaction(
+      const result = await session.withTransaction(
         async () => {
           const listing = await listings.findOne(
             {
@@ -115,14 +131,21 @@ export async function runAuctionJob() {
             );
           }
 
-          return saved;
+          return {
+            notifications: saved,
+            listing: { ...listing, ...changes },
+          };
         },
         { writeConcern: { w: "majority" } },
       );
 
       // send live notifications only after the transaction commits
-      for (const notification of notifications ?? []) {
-        emitSavedNotification(notification);
+      if (result) {
+        for (const notification of result.notifications) {
+          emitSavedNotification(notification);
+        }
+
+        await syncListing(result.listing);
       }
     } finally {
       await session.endSession();

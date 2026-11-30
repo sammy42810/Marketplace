@@ -265,6 +265,7 @@ button {
 .site-header-inner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-auto-columns: auto;
   align-items: center;
   gap: var(--space-5);
   min-height: var(--header-height);
@@ -298,6 +299,7 @@ button {
 }
 
 .header-search {
+  position: relative;
   display: flex;
   width: 100%;
   max-width: 560px;
@@ -337,6 +339,49 @@ button {
 
 .header-search button:hover {
   background: var(--accent-hover);
+}
+
+.search-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: var(--z-menu);
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+
+.search-suggestions li {
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.search-suggestions li:hover,
+.search-suggestions li[aria-selected='true'] {
+  background: var(--surface-sunk);
+}
+
+.header-tools {
+  display: flex;
+  grid-row: 1;
+  grid-column: 4;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: calc(var(--space-2) - var(--space-5));
+}
+
+.header-tools:not(:has(> :not(.menu-toggle))) {
+  display: none;
 }
 
 .site-nav {
@@ -477,6 +522,13 @@ button {
 
   .menu-toggle {
     display: inline-flex;
+  }
+
+  .header-tools,
+  .header-tools:not(:has(> :not(.menu-toggle))) {
+    display: flex;
+    grid-column: 2;
+    margin-left: 0;
   }
 
   .site-nav {

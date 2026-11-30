@@ -135,11 +135,26 @@ DELETE marks the listing as removed, and removed listings return 404.
 
 **Allowed values:** `category` is electronics, furniture, textbooks, clothing, tickets, sports, home or other. `condition` is new, like-new, good, fair or poor.
 
-**Required on create:** title, description, category, condition, price, saleType, zip. Auctions also need `endsAt` and `minIncrement`; `startsAt` defaults to now, and an auction runs from 1 minute to 30 days. `photos` must be same-site paths. `location` is optional.
+**Required on create:** title, description, category, condition, price, saleType, zip. Auctions also need `endsAt` and `minIncrement`; `startsAt` defaults to now, and an auction runs from 1 minute to 30 days. `photos` must be `{thumb, card, full}` objects exactly as `POST /api/listings/photos` returned them (`/uploads/<uuid>-<size>.webp`). `location` is optional. Each user can create 10 listings per 10 minutes.
 
 **PATCH** can change title, description, category, condition, price, photos, zip and location. Any other field is a 400. Listings that have sold or have bids can't be edited or removed (409).
 
-**Errors** are `{error: message}`: 400 invalid input, 401 not signed in, 403 not the seller or email unverified, 404 not found or malformed ID, 409 locked.
+**Errors** are `{error: message}`: 400 invalid input, 401 not signed in, 403 not the seller or email unverified, 404 not found or malformed ID, 409 locked, 429 rate limited.
+
+### Listing Photos
+
+| Method | Route | Auth | Request / Response |
+| --- | --- | --- | --- |
+| POST | /api/listings/photos | Signed in, verified | multipart/form-data (`photos`) -> {photos: [{thumb, card, full}]} |
+| GET | /uploads/:filename | No | -> WebP image |
+
+Uploads accept 1 to 8 photos, with a maximum of 10 MB per photo. JPEG, PNG, GIF and WebP images are validated using signature bytes.
+
+Images are processed using ImageMagick, saved with random filenames in `storage/uploads/` and served through `server.js`. The returned `photos` array can be used when creating or updating a listing.
+
+Uploads are limited to 5 attempts per minute and one concurrent upload per user.
+
+**Errors** are `{error: message}`: 400 invalid input, 401 not signed in, 403 email unverified, 413 upload too large, 422 processing failed, 429 rate limited.
 
 ### Offers and Bids (Planned)
 
@@ -152,9 +167,11 @@ DELETE marks the listing as removed, and removed listings return 404.
 | GET | /api/listings/:id/bids | No | -> {bids} |
 | GET | /api/offers?listingId=:id | Yes | -> {offers} |
 
+Each user can make 10 offers per minute and 5 bids per 10 seconds; more get a 429.
+
 `GET /api/offers?listingId=` and `PATCH /api/offers/:id` are built (KAN-49). The GET gives the seller every offer on the listing, newest first, each with `buyer: {_id, displayName, photoUrl}`; anyone else gets only their own offers on it. The PATCH only changes a pending offer: the seller sends `accepted` or `rejected`, the buyer sends `cancelled`. Accepting runs in one transaction: the listing becomes `sold` with `buyerId`, `soldPrice` and `soldAt`, and the other pending offers become `rejected`. It sends `offer_accepted` or `offer_declined` to the buyer, and `listing_sold` to the buyers whose offers were closed by the sale.
 
-### Messages, Reviews, Notifications (Planned)
+### Messages and Reviews (Planned)
 
 | Method | Route | Auth | Request / Response |
 | --- | --- | --- | --- |
@@ -162,9 +179,24 @@ DELETE marks the listing as removed, and removed listings return 404.
 | POST | /api/messages | Yes | {recipientId, listingId, body} -> {message} |
 | GET | /api/users/:id/reviews | No | -> {reviews} |
 | POST | /api/reviews | Yes | {listingId, revieweeId, rating, comment} -> {review} |
-| GET | /api/notifications | Yes | -> {notifications} |
-| PATCH | /api/notifications/:id | Owner | {read: true} -> {notification} |
+
+### Notifications (KAN-47)
+
+| Method | Route | Auth | Request / Response |
+| --- | --- | --- | --- |
+| GET | /api/notifications | Yes | `?before=<notificationId>` -> {notifications, hasMore, unread} |
+| PATCH | /api/notifications/:id | Recipient | {read: true} -> {notification} |
 | POST | /api/notifications/read-all | Yes | -> {updated} (count marked read) |
+
+Notifications use the format in [section 4](#4-notifications). `GET` returns 30 at a time, newest first; pass the last one's `_id` as `before` for older ones. `unread` is the user's total unread count, for the header badge; after that, add 1 for each `notification:new` the socket receives. `PATCH` accepts exactly `{"read": true}` (anything else is a 400). Someone else's notification, or a malformed or unknown id, is a 404.
+
+### Search suggestions (KAN-40)
+
+| Method | Route | Auth | Request / Response |
+| --- | --- | --- | --- |
+| GET | /api/search/suggest | No | `?q=<text>` -> {suggestions: [{_id, title}]} |
+
+Returns up to 6 active listings whose title has a word starting with the typed text, from the Elasticsearch `listings` index (`title.autocomplete`). Text shorter than 2 characters returns an empty list; over 100 is a 400; Elasticsearch being down is a 503. The header search box opens `/listings/:id` for a picked suggestion. **The listing sync (KAN-38) must index each listing with its MongoDB `_id` as the Elasticsearch document `_id`, and keep `title` and `status` up to date.**
 
 ### Conversations (KAN-44)
 
@@ -229,12 +261,19 @@ Sockets use Firebase authentication. The client sends `{token}` (a Firebase ID t
 | auction:leave | Client -> Server | {listingId} | Planned |
 | auction:bid | Server -> Auction room | {listingId, amount, bidderId} | Planned |
 | message:new | Server -> User | {message} | Planned |
-| notification:new | Server -> User | {notification}, see section 4 | Proposed; sender in place |
+| notification:new | Server -> User | {notification}, see section 4 | Existing (KAN-47) |
 | chat:join | Client -> Server | {conversationId}, ack -> {ok} or {error} | Existing (KAN-44) |
 | chat:leave | Client -> Server | {conversationId} | Existing (KAN-44) |
 | chat:send | Client -> Server | {conversationId, body}, ack -> {message} or {error, status} | Existing (KAN-44) |
+| chat:typing | Client -> Server | {conversationId, typing} | Existing (KAN-46) |
+| chat:typing | Server -> Chat room | {conversationId, userId, typing} | Existing (KAN-46) |
+| chat:read | Server -> Chat room and both users | {conversationId, readerId, readAt} | Existing (KAN-46) |
+
+Client -> Server events with an acknowledgement reply `{error, status}` on bad input (for example `auction:join` with a malformed `listingId` gets status 400). A payload that isn't an object is treated as `{}`.
 
 Chat rooms are named `chat:<conversationId>`; only the buyer and seller can join. `chat:send` needs a verified email and allows 10 messages per 10 seconds per user. The server saves the message, updates the conversation's `lastMessage`, emits `message:new` with `{message}` to the chat room and to both users' rooms (each socket gets it once), then sends the recipient a `new_message` notification.
+
+`chat:typing` is only relayed for a chat room the socket has joined, at most once a second per socket while `typing` is true; the sender's own socket doesn't get it back. Clients send `typing: true` every 2 seconds while the draft has text and `typing: false` when it is cleared, sent or blurred, and hide the indicator after 5 seconds without a new event. `POST /api/conversations/:id/read` emits `chat:read` when it marks at least one message read, so the sender can show a read receipt and the reader's other tabs clear the inbox unread count.
 
 Auction rooms are named `auction:<listingId>`. Being outbid has no event of its own: the bidder gets a `notification:new` of type `outbid`, and the auction room's `auction:bid` carries the live price.
 
