@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import next from "next";
 import nextEnv from "@next/env";
 import { attachSockets } from "./src/lib/server/sockets.js";
+import { runAuctionJob } from "./src/lib/server/auctionJob.js";
 import { ensureListingsIndex, waitForElasticsearch } from "./src/lib/search/client.js";
 import { serveUploads } from "./src/lib/server/serveUploads.js";
 import { applySecurityHeaders } from "./src/lib/server/securityHeaders.js";
@@ -38,8 +39,27 @@ const httpServer = createServer((req, res) => {
 });
 globalThis.marketplaceIo = attachSockets(httpServer);
 
+let auctionJobRunning = false;
+
+async function checkAuctions() {
+  if (auctionJobRunning) return;
+
+  auctionJobRunning = true;
+
+  try {
+    await runAuctionJob();
+  } catch (error) {
+    console.error("Auction job failed:", error);
+  } finally {
+    auctionJobRunning = false;
+  }
+}
+
 httpServer.listen(port, () => {
   console.log(
     `> Marketplace ready on http://${hostname}:${port} (${dev ? "development" : "production"})`,
   );
+
+  checkAuctions();
+  setInterval(checkAuctions, 5000);
 });
