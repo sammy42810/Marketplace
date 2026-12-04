@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "node server.js --production",
     "seed": "node scripts/seed.js && npm run reindex",
-    "reindex": "node scripts/reindex.js"
+    "reindex": "node scripts/reindex.js",
+    "check:auction": "node scripts/check-auction-restart.js"
   },
   "engines": {
     "node": ">=20.9"
