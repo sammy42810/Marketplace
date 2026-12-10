@@ -12,12 +12,16 @@ export const NOTIFICATION_KINDS = {
   new_message: {label: 'Message', tone: 'message'}
 };
 
+const REVIEW_TYPES = new Set(['offer_accepted', 'auction_won', 'auction_ended']);
+
 export function notificationKind(type) {
   return NOTIFICATION_KINDS[type] ?? {label: 'Update', tone: 'muted'};
 }
 
 export function notificationHref(notification) {
   if (notification.type === 'new_message') return ROUTES.inbox;
-  if (notification.listingId) return ROUTES.listing(notification.listingId);
-  return ROUTES.notifications;
+  if (!notification.listingId) return ROUTES.notifications;
+  // These can mean a completed sale, so open the listing at its review form.
+  if (REVIEW_TYPES.has(notification.type)) return `${ROUTES.listing(notification.listingId)}#review`;
+  return ROUTES.listing(notification.listingId);
 }
