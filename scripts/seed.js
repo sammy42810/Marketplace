@@ -128,7 +128,9 @@ function buildAuction(row, index, users, now) {
   if (last) {
     listing.currentBid = last.amount;
     listing.currentBidder = last.bidderId;
-    if (endOffset < 0) listing.status = 'sold';
+    if (endOffset < 0) {
+      Object.assign(listing, {status: 'sold', buyerId: last.bidderId, soldPrice: last.amount, soldAt: listing.endsAt});
+    }
   }
   return {listing, bids};
 }
@@ -144,15 +146,18 @@ async function seed() {
 
   // Only seed accounts' data is replaced, so listings people made by hand survive a re-run.
   const old = await listings.find({sellerId: {$in: userIds}}, {projection: {_id: 1}}).toArray();
-  await bids.deleteMany({listingId: {$in: old.map((listing) => listing._id)}});
+  const oldIds = old.map((listing) => listing._id);
+  await bids.deleteMany({listingId: {$in: oldIds}});
+  await db.collection('reviews').deleteMany({listingId: {$in: oldIds}});
   await listings.deleteMany({sellerId: {$in: userIds}});
 
   const now = Date.now();
   const offers = FOR_OFFER.map((row, index) => baseListing(row, index, users, now));
-  const sold = SOLD_OFFERS.map((row, index) => ({
-    ...baseListing(row, FOR_OFFER.length + index, users, now),
-    status: 'sold'
-  }));
+  const sold = SOLD_OFFERS.map((row, index) => {
+    const listing = baseListing(row, FOR_OFFER.length + index, users, now);
+    const buyer = users[(FOR_OFFER.length + index + 1) % users.length];
+    return {...listing, status: 'sold', buyerId: buyer._id, soldPrice: listing.price, soldAt: new Date(listing.createdAt.getTime() + DAY)};
+  });
   const auctions = AUCTIONS.map((row, index) => buildAuction(row, offers.length + sold.length + index, users, now));
 
   await listings.insertMany([...offers, ...sold]);

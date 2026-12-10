@@ -5,10 +5,12 @@ import MessageSellerButton from '@/components/MessageSellerButton';
 import WatchlistButton from '@/components/WatchlistButton';
 import {HttpError} from '@/lib/server/auth';
 import {getListing, getSellerRating} from '@/lib/server/listings';
+import {getProfile} from '@/lib/server/profiles';
 import {ROUTES} from '@/lib/routes';
 import {formatDuration, formatLabel, formatPrice} from '@/lib/format';
 import Gallery from './Gallery';
 import OfferPanel from './OfferPanel';
+import ReviewPanel from './ReviewPanel';
 import styles from './listing.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -127,8 +129,11 @@ export default async function ListingPage({params}) {
 
   const now = new Date();
   const state = saleState(listing, now);
-  const rating = await getSellerRating(listing.seller?._id)
-    .catch(() => ({average: null, count: 0}));
+  const completedSale = state === 'sold' && listing.buyerId;
+  const [rating, buyer] = await Promise.all([
+    getSellerRating(listing.seller?._id).catch(() => ({average: null, count: 0})),
+    completedSale ? getProfile(String(listing.buyerId)).catch(() => null) : null
+  ]);
 
   const isAuction = listing.saleType === 'auction';
   const hasBid = isAuction && listing.currentBid != null;
@@ -340,6 +345,16 @@ export default async function ListingPage({params}) {
               </div>
             </dl>
           </section>
+
+          {completedSale && (
+            <ReviewPanel
+              listingId={listing._id}
+              sellerId={listing.sellerId}
+              buyerId={String(listing.buyerId)}
+              sellerName={listing.seller?.displayName}
+              buyerName={buyer?.displayName}
+            />
+          )}
         </div>
       </div>
     </>

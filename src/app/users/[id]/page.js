@@ -3,9 +3,11 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import ListingCard from '@/components/ListingCard';
 import RatingSummary from '@/components/RatingSummary';
+import ReviewList from '@/components/ReviewList';
 import {HttpError} from '@/lib/server/auth';
-import {browseListings, cardListing, getSellerRating} from '@/lib/server/listings';
+import {browseListings, cardListing} from '@/lib/server/listings';
 import {getProfile} from '@/lib/server/profiles';
+import {listUserReviews} from '@/lib/server/reviews';
 import {ROUTES} from '@/lib/routes';
 import ProfileEditor from './ProfileEditor';
 import styles from './profile.module.css';
@@ -46,10 +48,14 @@ export default async function ProfilePage({params}) {
     );
   }
 
-  const [rating, forSale] = await Promise.all([
-    getSellerRating(id).catch(() => ({average: null, count: 0})),
+  const [reviewed, forSale] = await Promise.all([
+    listUserReviews(id).catch((error) => {
+      console.error('Reviews failed to load:', error.message);
+      return null;
+    }),
     browseListings(new URLSearchParams({seller: id, limit: String(PAGE_SIZE)})).catch(() => null)
   ]);
+  const rating = reviewed?.rating ?? {average: null, count: 0};
   const name = profile.displayName || 'Member';
   const now = new Date();
 
@@ -89,6 +95,24 @@ export default async function ProfilePage({params}) {
                 </li>
               ))}
             </ul>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby='profile-reviews' className={styles.section}>
+        <h2 id='profile-reviews'>Reviews</h2>
+        {!reviewed && <p className={styles.empty}>Reviews couldn&apos;t load right now.</p>}
+        {reviewed?.reviews.length === 0 && (
+          <p className={styles.empty}>Nobody has reviewed {name} yet. Reviews appear here after a completed sale.</p>
+        )}
+        {reviewed?.reviews.length > 0 && (
+          <>
+            {reviewed.rating.count > reviewed.reviews.length && (
+              <p className={styles.meta}>
+                Showing the newest {reviewed.reviews.length} of {reviewed.rating.count}.
+              </p>
+            )}
+            <ReviewList reviews={reviewed.reviews} showListing />
           </>
         )}
         <p className={styles.back}>
