@@ -85,12 +85,15 @@ The `location` field uses GeoJSON coordinates `[longitude, latitude]` and a 2dsp
 
 Messages are stored in the shape above, with `conversationId` holding the conversation's `_id` as a string and `body` limited to 2000 characters.
 
-**Reviews**
+**Reviews** (built)
 - _id: ObjectId
 - listingId, reviewerId, revieweeId: ObjectId
-- rating: Number (1-5)
-- comment: String
+- role: String (`buyer` or `seller`: what the reviewer was in the sale)
+- rating: Number (whole number, 1-5)
+- comment: String (1-1000 characters)
 - createdAt: Date
+
+Unique on `{listingId, reviewerId}` (one review per person per sale), and indexed on `{revieweeId, createdAt, _id}` for profiles.
 
 **Notifications** (format agreed; see [section 4](#4-notifications))
 - _id: ObjectId
@@ -171,14 +174,28 @@ Each user can make 10 offers per minute and 5 bids per 10 seconds; more get a 42
 
 `GET /api/offers?listingId=` and `PATCH /api/offers/:id` are built (KAN-49). The GET gives the seller every offer on the listing, newest first, each with `buyer: {_id, displayName, photoUrl}`; anyone else gets only their own offers on it. The PATCH only changes a pending offer: the seller sends `accepted` or `rejected`, the buyer sends `cancelled`. Accepting runs in one transaction: the listing becomes `sold` with `buyerId`, `soldPrice` and `soldAt`, and the other pending offers become `rejected`. It sends `offer_accepted` or `offer_declined` to the buyer, and `listing_sold` to the buyers whose offers were closed by the sale.
 
-### Messages and Reviews (Planned)
+### Messages (Planned)
 
 | Method | Route | Auth | Request / Response |
 | --- | --- | --- | --- |
 | GET | /api/messages | Yes | -> {messages} |
 | POST | /api/messages | Yes | {recipientId, listingId, body} -> {message} |
-| GET | /api/users/:id/reviews | No | -> {reviews} |
-| POST | /api/reviews | Yes | {listingId, revieweeId, rating, comment} -> {review} |
+
+### Reviews
+
+| Method | Route | Auth | Request / Response |
+| --- | --- | --- | --- |
+| POST | /api/listings/:id/reviews | Buyer or seller, verified | {rating, comment} -> {review} (201) |
+| GET | /api/listings/:id/reviews | No | -> {reviews} (at most two, oldest first) |
+| GET | /api/users/:id/reviews | No | -> {reviews, rating: {average, count}} |
+
+This replaces the planned `POST /api/reviews`. A review can only be left on a completed sale: a listing with `status: "sold"` and a `buyerId`. The buyer reviews the seller and the seller reviews the buyer; the client never sends `revieweeId`, the server picks the other party. The body must be exactly `{rating, comment}`: `rating` a whole number from 1 to 5, `comment` a string of 1 to 1000 characters after trimming. Reviews can't be edited or deleted.
+
+Each review is `{_id, listingId, reviewerId, revieweeId, role, rating, comment, createdAt, reviewer: {_id, displayName, photoUrl}, listing: {_id, title} or null}`. `GET /api/users/:id/reviews` returns the newest 50 reviews the user received, and `rating` averages all of them (rounded to one decimal; `average` is null when `count` is 0). Each user can post 5 reviews per minute.
+
+**Errors** are `{error: message}`: 400 invalid input, 401 not signed in, 403 not the buyer or seller of the sale or email unverified, 404 malformed or unknown listing or user, 409 the sale isn't complete or you already reviewed it, 429 rate limited.
+
+The listing page shows the reviews of a sold listing, and a form for the buyer and seller until each has posted (anchor `#review`). `offer_accepted`, `auction_won` and `auction_ended` notifications link there. The profile page (`/users/:id`) shows the average rating and the reviews.
 
 ### Notifications (KAN-47)
 
