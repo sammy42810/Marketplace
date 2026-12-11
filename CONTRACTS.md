@@ -40,7 +40,7 @@
 | currentBid | Number or null |
 | currentBidder | ObjectId or null |
 | createdAt, updatedAt | Date |
-| buyerId, soldPrice, soldAt | ObjectId, Number, Date; set when an offer is accepted or an auction ends with a winner |
+| buyerId, soldPrice, soldAt | ObjectId, Number, Date; set when an offer is accepted or an auction ends with a winner. Marking a listing sold (below) sets soldPrice and soldAt with `buyerId: null` |
 
 Auction statuses:
 - scheduled: Auction has not reached startsAt.
@@ -117,6 +117,7 @@ The following routes are either already implemented or planned for future develo
 | GET | /api/me | Signed in | {user} |
 | PATCH | /api/me | Signed in, verified | {displayName} -> {user} (public fields) |
 | GET | /api/users/:id | No | -> {user: {_id, displayName, photoUrl, createdAt}} |
+| GET | /api/me/listings | Signed in | -> {listings, serverTime}, for the seller dashboard |
 
 `PATCH /api/me` only changes `displayName`: a string of 1 to 50 characters after trimming. Any other field is a 400. It also updates the name in Firebase so the header matches. `GET /api/users/:id` never returns the email or Firebase uid; a malformed or unknown id is a 404.
 
@@ -131,6 +132,8 @@ The profile page is `/users/:id` (MongoDB `_id`). `/users/me` redirects the sign
 | GET | /api/listings/:id | No | -> {listing}, with `seller: {_id, displayName, photoUrl}` |
 | PATCH | /api/listings/:id | Owner | Updated fields -> {listing} |
 | DELETE | /api/listings/:id | Owner | -> {ok: true} |
+| POST | /api/listings/:id/end | Owner, verified | -> {listing} |
+| POST | /api/listings/:id/sold | Owner, verified | -> {listing} |
 
 DELETE marks the listing as removed, and removed listings return 404.
 
@@ -141,6 +144,12 @@ DELETE marks the listing as removed, and removed listings return 404.
 **Required on create:** title, description, category, condition, price, saleType, zip. Auctions also need `endsAt` and `minIncrement`; `startsAt` defaults to now, and an auction runs from 1 minute to 30 days. `photos` must be `{thumb, card, full}` objects exactly as `POST /api/listings/photos` returned them (`/uploads/<uuid>-<size>.webp`). `location` is optional. Each user can create 10 listings per 10 minutes.
 
 **PATCH** can change title, description, category, condition, price, photos, zip and location. Any other field is a 400. Listings that have sold or have bids can't be edited or removed (409).
+
+**Seller dashboard (KAN-53).** The page is `/selling`. `GET /api/me/listings` returns `{listings, serverTime}`: the signed-in user's newest 200 listings that aren't removed, and the server clock in ms since epoch. Each listing has `_id, title, saleType, status, price, startsAt, endsAt, currentBid, soldPrice, soldAt, createdAt`, plus `thumb` (the first photo's thumb URL or null), `bidCount` (auctions; null otherwise) and `pendingOffers` (offer listings, empty unless still for sale; null for auctions). Pending offers are highest first, in the shape `GET /api/offers` gives the seller. The page joins each open auction's room for `auction:bid` and `auction:status`, and reloads on `offer_received`.
+
+`POST /api/listings/:id/end` ends an upcoming or live auction with no bids now: `status` becomes `ended` and `endsAt` becomes now. It sends `auction:status` with `ended` to the auction room. An offer listing, an auction with bids, or one that is over is a 409.
+
+`POST /api/listings/:id/sold` marks an active offer listing sold outside the app, at its asking price. In one transaction the listing becomes `sold` with `soldPrice`, `soldAt` and `buyerId: null` (so there is no review), and its pending offers become `rejected`; then those buyers get `listing_sold`. An auction, or a listing that isn't for sale, is a 409. Each user can mark 20 listings sold per minute.
 
 **Errors** are `{error: message}`: 400 invalid input, 401 not signed in, 403 not the seller or email unverified, 404 not found or malformed ID, 409 locked, 429 rate limited.
 

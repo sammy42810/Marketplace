@@ -10,7 +10,8 @@ import SearchBox from './SearchBox';
 
 const SIGNED_IN_LINKS = [
   {href: ROUTES.inbox, label: 'Inbox'},
-  {href: ROUTES.watchlist, label: 'Watchlist'}
+  {href: ROUTES.watchlist, label: 'Watchlist'},
+  {href: ROUTES.selling, label: 'Selling'}
 ];
 
 function NavLink({href, pathname, children}) {
