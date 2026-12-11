@@ -217,6 +217,14 @@ Notifications use the format in [section 4](#4-notifications). `GET` returns 30 
 
 Returns up to 6 active listings whose title has a word starting with the typed text, from the Elasticsearch `listings` index (`title.autocomplete`). Text shorter than 2 characters returns an empty list; over 100 is a 400; Elasticsearch being down is a 503. The header search box opens `/listings/:id` for a picked suggestion. **The listing sync (KAN-38) must index each listing with its MongoDB `_id` as the Elasticsearch document `_id`, and keep `title` and `status` up to date.**
 
+### Search results page (KAN-42)
+
+| Method | Route | Auth | Request / Response |
+| --- | --- | --- | --- |
+| GET | /api/search/results | No | same query params as `/api/search` -> {listings, page, limit, total} |
+
+`/search` renders the first page of `GET /api/search` server-side, with its filter panel (category, condition, sale type, price range, ZIP distance) and sort dropdown. `GET /api/search` only returns what the Elasticsearch index carries (title, description, category, condition, saleType, status, price, location, createdAt), so `/api/search/results` runs the same search and hydrates each hit from Mongo with the photo, zip and auction timers the listing cards show. The filter panel calls `/api/search/results` directly as filters change; filter state is kept in the URL (`history.replaceState`, no navigation) so results are shareable and survive a reload.
+
 ### Conversations (KAN-44)
 
 Chat is built per listing, so these routes are used instead of the planned `/api/messages` ones. Sending goes over the socket (`chat:send`), not REST.
