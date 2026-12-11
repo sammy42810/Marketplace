@@ -1,15 +1,12 @@
 import { ObjectId } from "mongodb";
 import { HttpError, withErrors, withUser } from "@/lib/server/auth";
 import { getDb, getMongoClient } from "@/lib/server/mongo";
+import { getBidHistory, minimumBid, publicBid } from "@/lib/server/bids";
 import { createNotification } from "@/lib/server/notifications";
 import { rateLimit } from "@/lib/server/rateLimit";
+import { emitToAuction } from "@/lib/server/realtime";
 
 export const runtime = "nodejs";
-
-function minimumBid(listing) {
-  const current = listing.currentBid ?? listing.price;
-  return Math.round((current + listing.minIncrement) * 100) / 100;
-}
 
 // check why a bid was rejected and return the reason
 async function notifyRejectedBid(listings, listingId, userId, amount, now) {
@@ -143,7 +140,7 @@ export const POST = withUser(async (request, context, user) => {
 
         const res = await db.collection("bids").insertOne(bid, { session });
 
-        return { previousListing, res };
+        return { previousListing, bid: { ...bid, _id: res.insertedId } };
       },
       { writeConcern: { w: "majority" } },
     );
@@ -155,19 +152,17 @@ export const POST = withUser(async (request, context, user) => {
     await notifyRejectedBid(listings, listingId, user._id, amount, now);
   }
 
-  const { previousListing, res } = transactionResult;
+  const { previousListing, bid } = transactionResult;
+  const saved = publicBid(bid, user);
 
-  const io = globalThis.marketplaceIo;
-  const listingIdString = listingId.toString();
-
-  if (io) {
-    // notify everyone viewing this auction
-    io.to(`auction:${listingIdString}`).emit("auction:bid", {
-      listingId: listingIdString,
-      amount,
-      bidderId: user._id.toString(),
-    });
-  }
+  // notify everyone viewing this auction, after the transaction has committed
+  emitToAuction(listingId, "auction:bid", {
+    listingId: saved.listingId,
+    amount,
+    bidderId: saved.bidderId,
+    bid: saved,
+    minimumBid: minimumBid({ ...previousListing, currentBid: amount }),
+  });
 
   // notify the previous highest bidder of the new bid
   const previousBidderId = previousListing.currentBidder;
@@ -186,19 +181,7 @@ export const POST = withUser(async (request, context, user) => {
     }
   }
 
-  return Response.json(
-    {
-      bid: {
-        _id: res.insertedId.toString(),
-        listingId: listingId.toString(),
-        bidderId: user._id.toString(),
-        amount,
-        createdAt: now.toISOString(),
-      },
-      currentBid: amount,
-    },
-    { status: 201 },
-  );
+  return Response.json({ bid: saved, currentBid: amount }, { status: 201 });
 });
 
 export const GET = withErrors(async (request, context) => {
@@ -221,21 +204,11 @@ export const GET = withErrors(async (request, context) => {
   if (listing.saleType !== "auction")
     throw new HttpError(400, "This listing is not an auction.");
 
-  // get the bid history ordered from newest to oldest
+  // newest first. serverTime lets viewers without a socket (signed out) correct their clock.
+  const bids = await getBidHistory(listingId);
 
-  const bids = await db
-    .collection("bids")
-    .find({ listingId })
-    .sort({ createdAt: -1, _id: -1 })
-    .toArray();
-
-  return Response.json({
-    bids: bids.map((bid) => ({
-      _id: bid._id.toString(),
-      listingId: bid.listingId.toString(),
-      bidderId: bid.bidderId.toString(),
-      amount: bid.amount,
-      createdAt: bid.createdAt.toISOString(),
-    })),
-  });
+  return Response.json(
+    { bids, serverTime: Date.now() },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 });

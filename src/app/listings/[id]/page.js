@@ -1,28 +1,22 @@
 import {cache} from 'react';
+import {ObjectId} from 'mongodb';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import MessageSellerButton from '@/components/MessageSellerButton';
 import WatchlistButton from '@/components/WatchlistButton';
 import {HttpError} from '@/lib/server/auth';
+import {getBidHistory} from '@/lib/server/bids';
 import {getListing, getSellerRating} from '@/lib/server/listings';
 import {getProfile} from '@/lib/server/profiles';
 import {ROUTES} from '@/lib/routes';
-import {formatDuration, formatLabel, formatPrice} from '@/lib/format';
+import {formatLabel, formatPrice} from '@/lib/format';
+import BidPanel from './BidPanel';
 import Gallery from './Gallery';
 import OfferPanel from './OfferPanel';
 import ReviewPanel from './ReviewPanel';
 import styles from './listing.module.css';
 
 export const dynamic = 'force-dynamic';
-
-const dateTime = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZone: 'America/New_York',
-  timeZoneName: 'short'
-});
 
 const dateOnly = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
@@ -130,25 +124,17 @@ export default async function ListingPage({params}) {
   const now = new Date();
   const state = saleState(listing, now);
   const completedSale = state === 'sold' && listing.buyerId;
-  const [rating, buyer] = await Promise.all([
-    getSellerRating(listing.seller?._id).catch(() => ({average: null, count: 0})),
-    completedSale ? getProfile(String(listing.buyerId)).catch(() => null) : null
-  ]);
-
   const isAuction = listing.saleType === 'auction';
-  const hasBid = isAuction && listing.currentBid != null;
-  const timeLeft = state === 'live'
-    ? formatDuration(listing.endsAt, now)
-    : null;
-
-  const urgent = state === 'live' &&
-    new Date(listing.endsAt).getTime() - now.getTime() < 60 * 60 * 1000;
+  const [rating, buyer, bids] = await Promise.all([
+    getSellerRating(listing.seller?._id).catch(() => ({average: null, count: 0})),
+    completedSale ? getProfile(String(listing.buyerId)).catch(() => null) : null,
+    isAuction ? getBidHistory(new ObjectId(listing._id)).catch(() => []) : null
+  ]);
 
   const shownPrice = state === 'sold' && listing.soldPrice != null
     ? listing.soldPrice
-    : hasBid
-      ? listing.currentBid
-      : listing.price;
+    : listing.price;
+  const time = (value) => (value ? new Date(value).getTime() : null);
 
   const secondaryActions = (
     <div className={styles.secondary}>
@@ -206,95 +192,45 @@ export default async function ListingPage({params}) {
 
           <h1 className={styles.title}>{listing.title}</h1>
 
-          <div className={styles.priceBlock}>
-            <span className={styles.priceLabel}>
-              {state === 'sold'
-                ? 'Sold for'
-                : !isAuction
-                  ? 'Price'
-                  : !hasBid
-                    ? 'Starting bid'
-                    : state === 'ended'
-                      ? 'Final bid'
-                      : 'Current bid'}
-            </span>
-
-            <span className={styles.price}>
-              {formatPrice(shownPrice)}
-            </span>
-          </div>
-
-          {isAuction && state !== 'sold' && (
-            <dl className={styles.auction}>
-              {state === 'live' && (
-                <div className={urgent ? styles.urgent : undefined}>
-                  <dt>Ends in</dt>
-                  <dd>
-                    <time dateTime={new Date(listing.endsAt).toISOString()}>
-                      {timeLeft}
-                    </time>
-                  </dd>
-                </div>
-              )}
-
-              {state === 'upcoming' && (
-                <div>
-                  <dt>Bidding opens</dt>
-                  <dd>
-                    <time dateTime={new Date(listing.startsAt).toISOString()}>
-                      {dateTime.format(new Date(listing.startsAt))}
-                    </time>
-                  </dd>
-                </div>
-              )}
-
-              {listing.endsAt && state !== 'live' && (
-                <div>
-                  <dt>{state === 'ended' ? 'Ended' : 'Ends'}</dt>
-                  <dd>
-                    <time dateTime={new Date(listing.endsAt).toISOString()}>
-                      {dateTime.format(new Date(listing.endsAt))}
-                    </time>
-                  </dd>
-                </div>
-              )}
-
-              {state === 'live' && (
-                <div>
-                  <dt>Closes</dt>
-                  <dd>{dateTime.format(new Date(listing.endsAt))}</dd>
-                </div>
-              )}
-
-              {listing.minIncrement != null && (
-                <div>
-                  <dt>Min. increment</dt>
-                  <dd>{formatPrice(listing.minIncrement)}</dd>
-                </div>
-              )}
-            </dl>
-          )}
-
-          {state === 'offer' && (
-            <OfferPanel
+          {isAuction ? (
+            <BidPanel
               listingId={listing._id}
               sellerId={listing.sellerId}
+              status={listing.status}
               price={listing.price}
+              minIncrement={listing.minIncrement}
+              startsAt={time(listing.startsAt)}
+              endsAt={time(listing.endsAt)}
+              currentBid={listing.currentBid ?? null}
+              currentBidder={listing.currentBidder}
+              soldPrice={listing.soldPrice ?? null}
+              initialBids={bids}
+              renderedAt={now.getTime()}
             >
-              {secondaryActions}
-            </OfferPanel>
-          )}
+              {state !== 'sold' && secondaryActions}
+            </BidPanel>
+          ) : (
+            <>
+              <div className={styles.priceBlock}>
+                <span className={styles.priceLabel}>
+                  {state === 'sold' ? 'Sold for' : 'Price'}
+                </span>
+                <span className={styles.price}>
+                  {formatPrice(shownPrice)}
+                </span>
+              </div>
 
-          {state === 'live' && (
-            <div className={styles.actions}>
-              <button type='button' className='btn btn-primary' disabled>
-                Place a bid
-              </button>
-              {secondaryActions}
-            </div>
+              {state === 'offer' && (
+                <OfferPanel
+                  listingId={listing._id}
+                  sellerId={listing.sellerId}
+                  price={listing.price}
+                >
+                  {secondaryActions}
+                </OfferPanel>
+              )}
+            </>
           )}
-
-          {state === 'upcoming' && secondaryActions}
 
           <SellerCard seller={listing.seller} rating={rating} />
         </aside>

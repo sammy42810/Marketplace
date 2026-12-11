@@ -1,0 +1,341 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.priceRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-1);
+  font-stretch: var(--width-semi);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+}
+
+.pill[data-phase='live'] {
+  color: var(--live);
+  background: var(--live-soft);
+}
+
+.pill[data-phase='upcoming'],
+.pill[data-phase='opening'] {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.pill[data-phase='closing'],
+.pill[data-phase='ended'] {
+  color: var(--ink-muted);
+  background: var(--surface-sunk);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.countdownCell[data-final] dd {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.bump {
+  animation: bump 700ms var(--ease-out);
+}
+
+@keyframes bump {
+  0% {
+    transform: scale(1.08);
+    filter: brightness(1.15);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+.note,
+.won,
+.leading {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-2);
+  background: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.won,
+.leading {
+  font-weight: var(--weight-bold);
+  color: var(--good);
+  background: var(--good-bg);
+}
+
+.form,
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.confirm {
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tag);
+  border-radius: var(--radius-sm);
+}
+
+.confirmText {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-2);
+}
+
+.confirmText strong {
+  font-size: var(--fs-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.label {
+  font-size: var(--fs-1);
+  font-stretch: var(--width-semi);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.fill {
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-2);
+  font-weight: var(--weight-bold);
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fill:hover {
+  color: var(--accent-hover);
+}
+
+.inputRow {
+  display: flex;
+  align-items: stretch;
+  height: 52px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.inputRow:focus-within {
+  border-color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--tag);
+}
+
+.currency {
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-5);
+  font-stretch: var(--width-condensed);
+  font-weight: var(--weight-black);
+  color: var(--ink-muted);
+  border-right: 1px solid var(--line);
+}
+
+.inputRow input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-5);
+  font-stretch: var(--width-semi);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 0;
+}
+
+.inputRow input:focus-visible {
+  outline: none;
+}
+
+.inputRow input::placeholder {
+  font-weight: var(--weight-regular);
+  color: var(--line-strong);
+}
+
+.hint,
+.empty {
+  margin: 0;
+  font-size: var(--fs-2);
+  color: var(--ink-muted);
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-2);
+  color: var(--bad);
+  background: var(--bad-bg);
+  border-radius: var(--radius-sm);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.historyHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid var(--ink);
+}
+
+.historyHead h2 {
+  margin: 0;
+  font-size: var(--fs-5);
+}
+
+.count {
+  font-size: var(--fs-2);
+  font-stretch: var(--width-semi);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.bids {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.bid[data-fresh] {
+  animation: arrive 900ms var(--ease-out);
+}
+
+.bid:last-child {
+  border-bottom: 0;
+}
+
+@keyframes arrive {
+  from {
+    background: var(--tag);
+  }
+}
+
+.bidAmount {
+  min-width: 5ch;
+  font-size: var(--fs-4);
+  font-stretch: var(--width-condensed);
+  font-weight: var(--weight-black);
+  font-variant-numeric: tabular-nums;
+}
+
+.bid:not([data-top]) .bidAmount {
+  color: var(--ink-muted);
+}
+
+.bidMeta {
+  overflow: hidden;
+  font-size: var(--fs-2);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bidder,
+.bidMeta strong {
+  font-weight: var(--weight-bold);
+  color: var(--ink);
+}
+
+.top {
+  padding: 2px var(--space-2);
+  font-size: var(--fs-1);
+  font-stretch: var(--width-semi);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tag-ink);
+  background: var(--tag);
+  border-radius: var(--radius-sm);
+}
+
+.more {
+  align-self: flex-start;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-2);
+  font-weight: var(--weight-bold);
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.more:hover {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .countdownCell[data-final] dd,
+  .bump,
+  .bid[data-fresh] {
+    animation: none;
+  }
+}
