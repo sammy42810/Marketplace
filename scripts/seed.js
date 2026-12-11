@@ -177,7 +177,7 @@ seed().then(
   () => process.exit(0),
   (error) => {
     console.error(`Seed failed: ${error.message}`);
-    console.error('Check that Docker is running (docker compose up -d) and .env.local is filled in.');
+    console.error('Check that Docker is running (docker compose up -d) and .env or .env.local is filled in.');
     process.exit(1);
   }
 );

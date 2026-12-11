@@ -10,7 +10,8 @@
     "start": "node server.js --production",
     "seed": "node scripts/seed.js && npm run reindex",
     "reindex": "node scripts/reindex.js",
-    "check:auction": "node scripts/check-auction-restart.js"
+    "check:auction": "node scripts/check-auction-restart.js",
+    "package": "node scripts/package-submission.js"
   },
   "engines": {
     "node": ">=20.9"
