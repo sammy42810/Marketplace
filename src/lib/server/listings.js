@@ -1,10 +1,11 @@
-import {ObjectId} from 'mongodb';
-import {HttpError} from './auth.js';
-import {getDb, getMongoClient} from './mongo.js';
+import { ObjectId } from 'mongodb';
+import { HttpError } from './auth.js';
+import { getDb, getMongoClient } from './mongo.js';
 import {createNotification} from './notifications.js';
 import {emitToAuction} from './realtime.js';
-import {syncListing} from '../search/sync.js';
-import {notifyPriceDrop} from './watchlist.js';
+import { syncListing } from '../search/sync.js';
+import { notifyPriceDrop } from './watchlist.js';
+import { getCoordinates } from '../search/location.js';
 
 const CATEGORIES = [
   "electronics",
@@ -262,9 +263,17 @@ export async function createListing(body, user) {
     updatedAt: now,
   };
 
+  if (!listing.location) {
+    const coordinates = getCoordinates(listing.zip);
+
+    if (coordinates) {
+      listing.location = { type: 'Point', coordinates };
+    }
+  }
+
   const listings = await listingsCollection();
-  const {insertedId} = await listings.insertOne(listing);
-  const created = {...listing, _id: insertedId};
+  const { insertedId } = await listings.insertOne(listing);
+  const created = { ...listing, _id: insertedId };
   await syncListing(created);
   return serialize(created);
 }
@@ -289,7 +298,7 @@ export async function getListing(id) {
 }
 
 export async function getSellerRating(sellerId) {
-  if (typeof sellerId !== 'string' || !OBJECT_ID.test(sellerId)) return {average: null, count: 0};
+  if (typeof sellerId !== 'string' || !OBJECT_ID.test(sellerId)) return { average: null, count: 0 };
   const db = await getDb();
   const [summary] = await db
     .collection("reviews")
@@ -392,17 +401,25 @@ export async function updateListing(id, body, user) {
 
   const listings = await listingsCollection();
   const listing = await findOwnedListing(listings, id, user);
-  const updatedAt = new Date();
 
+  if (changes.zip !== undefined && changes.zip !== listing.zip) {
+    const coordinates = getCoordinates(changes.zip);
+
+    changes.location = coordinates
+      ? { type: 'Point', coordinates }
+      : null;
+  }
+
+  const updatedAt = new Date();
   const previous = await listings.findOneAndUpdate(
     stillChangeable(listing),
-    {$set: {...changes, updatedAt}},
-    {returnDocument: 'before'}
+    { $set: { ...changes, updatedAt } },
+    { returnDocument: 'before' }
   );
 
   if (!previous) throw new HttpError(409, LOCKED);
 
-  const updated = {...previous, ...changes, updatedAt};
+  const updated = { ...previous, ...changes, updatedAt };
 
   await syncListing(updated);
 
@@ -420,7 +437,74 @@ export async function removeListing(id, user) {
     $set: { status: "removed", updatedAt: new Date() },
   });
   if (matchedCount === 0) throw new HttpError(409, LOCKED);
-  await syncListing({...listing, status: 'removed'});
+  await syncListing({ ...listing, status: 'removed' });
+}
+
+// Ends an auction with no bids now. The bid route only takes bids on an `active` listing, so a
+// bid and an early end can't both succeed.
+export async function endAuctionEarly(id, user) {
+  const listings = await listingsCollection();
+  const listing = await findOwnedListing(listings, id, user);
+  if (listing.saleType !== 'auction') throw new HttpError(409, 'Only auctions can be ended early.');
+
+  const now = new Date();
+  const ended = await listings.findOneAndUpdate(
+    {...stillChangeable(listing), endsAt: {$gt: now}},
+    {$set: {status: 'ended', endsAt: now, updatedAt: now}},
+    {returnDocument: 'after'}
+  );
+  if (!ended) throw new HttpError(409, 'Only an auction with no bids that hasn\'t ended can be ended early.');
+
+  // Open bid panels reload, as when the auction job closes an auction.
+  emitToAuction(ended._id, 'auction:status', {listingId: ended._id.toString(), status: 'ended'});
+  await syncListing(ended);
+  return serialize(ended);
+}
+
+// For an offer listing sold outside the app, at the asking price. Like accepting an offer, the
+// pending offers are declined in the same transaction and their buyers get `listing_sold`.
+export async function markListingSold(id, user) {
+  const listings = await listingsCollection();
+  const listing = await findOwnedListing(listings, id, user);
+  const db = await getDb();
+  const session = (await getMongoClient()).startSession();
+  let sold;
+  let declined = [];
+
+  try {
+    await session.withTransaction(
+      async () => {
+        const now = new Date();
+        sold = await listings.findOneAndUpdate(
+          {_id: listing._id, saleType: 'offer', status: 'active'},
+          {$set: {status: 'sold', buyerId: null, soldPrice: listing.price, soldAt: now, updatedAt: now}},
+          {returnDocument: 'after', session}
+        );
+        if (!sold) throw new HttpError(409, 'Only a listing that is for sale at a fixed price can be marked sold.');
+
+        const pending = {listingId: listing._id, status: 'pending'};
+        declined = await db.collection('offers').find(pending, {projection: {buyerId: 1}, session}).toArray();
+        await db.collection('offers').updateMany(pending, {$set: {status: 'rejected', updatedAt: now}}, {session});
+      },
+      {writeConcern: {w: 'majority'}}
+    );
+  } finally {
+    await session.endSession();
+  }
+  await syncListing(sold);
+
+  await Promise.all(
+    declined.map((offer) =>
+      createNotification({
+        userId: offer.buyerId,
+        type: 'listing_sold',
+        listingId: listing._id,
+        actorId: null,
+        message: `"${listing.title}" sold to another buyer`
+      }).catch((error) => console.error('Could not create listing_sold notification:', error))
+    )
+  );
+  return serialize(sold);
 }
 
 // Ends an auction with no bids now. The bid route only takes bids on an `active` listing, so a

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import MessageSellerButton from '@/components/MessageSellerButton';
 import WatchlistButton from '@/components/WatchlistButton';
+import EditListingButton from '@/components/EditListingButton';
 import {HttpError} from '@/lib/server/auth';
 import {getBidHistory} from '@/lib/server/bids';
 import {getListing, getSellerRating} from '@/lib/server/listings';
@@ -15,6 +16,7 @@ import Gallery from './Gallery';
 import OfferPanel from './OfferPanel';
 import ReviewPanel from './ReviewPanel';
 import styles from './listing.module.css';
+
 
 export const dynamic = 'force-dynamic';
 
@@ -230,8 +232,13 @@ export default async function ListingPage({params}) {
                 </OfferPanel>
               )}
             </>
-          )}
-
+            )}
+          {listing.status === 'active' && listing.currentBid == null && (
+            <EditListingButton
+              listingId={listing._id}
+              sellerId={listing.sellerId}
+              />
+            )}
           <SellerCard seller={listing.seller} rating={rating} />
         </aside>
 

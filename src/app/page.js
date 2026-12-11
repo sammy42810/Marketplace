@@ -87,7 +87,7 @@ export default async function HomePage() {
           <SectionHead
             id='home-ending'
             title='Auctions ending soon'
-            href={`${ROUTES.search}?saleType=auction&sort=ending`}
+            href={`${ROUTES.search}?saleType=auction`}
             linkText='All auctions'
           />
           <ul className={`${styles.grid} ${styles.gridFour}`}>
