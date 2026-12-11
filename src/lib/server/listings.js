@@ -1,6 +1,8 @@
 import {ObjectId} from 'mongodb';
 import {HttpError} from './auth.js';
-import {getDb} from './mongo.js';
+import {getDb, getMongoClient} from './mongo.js';
+import {createNotification} from './notifications.js';
+import {emitToAuction} from './realtime.js';
 import {syncListing} from '../search/sync.js';
 import {notifyPriceDrop} from './watchlist.js';
 
@@ -419,6 +421,73 @@ export async function removeListing(id, user) {
   });
   if (matchedCount === 0) throw new HttpError(409, LOCKED);
   await syncListing({...listing, status: 'removed'});
+}
+
+// Ends an auction with no bids now. The bid route only takes bids on an `active` listing, so a
+// bid and an early end can't both succeed.
+export async function endAuctionEarly(id, user) {
+  const listings = await listingsCollection();
+  const listing = await findOwnedListing(listings, id, user);
+  if (listing.saleType !== 'auction') throw new HttpError(409, 'Only auctions can be ended early.');
+
+  const now = new Date();
+  const ended = await listings.findOneAndUpdate(
+    {...stillChangeable(listing), endsAt: {$gt: now}},
+    {$set: {status: 'ended', endsAt: now, updatedAt: now}},
+    {returnDocument: 'after'}
+  );
+  if (!ended) throw new HttpError(409, 'Only an auction with no bids that hasn\'t ended can be ended early.');
+
+  // Open bid panels reload, as when the auction job closes an auction.
+  emitToAuction(ended._id, 'auction:status', {listingId: ended._id.toString(), status: 'ended'});
+  await syncListing(ended);
+  return serialize(ended);
+}
+
+// For an offer listing sold outside the app, at the asking price. Like accepting an offer, the
+// pending offers are declined in the same transaction and their buyers get `listing_sold`.
+export async function markListingSold(id, user) {
+  const listings = await listingsCollection();
+  const listing = await findOwnedListing(listings, id, user);
+  const db = await getDb();
+  const session = (await getMongoClient()).startSession();
+  let sold;
+  let declined = [];
+
+  try {
+    await session.withTransaction(
+      async () => {
+        const now = new Date();
+        sold = await listings.findOneAndUpdate(
+          {_id: listing._id, saleType: 'offer', status: 'active'},
+          {$set: {status: 'sold', buyerId: null, soldPrice: listing.price, soldAt: now, updatedAt: now}},
+          {returnDocument: 'after', session}
+        );
+        if (!sold) throw new HttpError(409, 'Only a listing that is for sale at a fixed price can be marked sold.');
+
+        const pending = {listingId: listing._id, status: 'pending'};
+        declined = await db.collection('offers').find(pending, {projection: {buyerId: 1}, session}).toArray();
+        await db.collection('offers').updateMany(pending, {$set: {status: 'rejected', updatedAt: now}}, {session});
+      },
+      {writeConcern: {w: 'majority'}}
+    );
+  } finally {
+    await session.endSession();
+  }
+  await syncListing(sold);
+
+  await Promise.all(
+    declined.map((offer) =>
+      createNotification({
+        userId: offer.buyerId,
+        type: 'listing_sold',
+        listingId: listing._id,
+        actorId: null,
+        message: `"${listing.title}" sold to another buyer`
+      }).catch((error) => console.error('Could not create listing_sold notification:', error))
+    )
+  );
+  return serialize(sold);
 }
 
 export function cardListing(listing) {

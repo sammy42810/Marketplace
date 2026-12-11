@@ -33,8 +33,9 @@ export default function EditListingPage() {
           return;
         }
 
+        // Same rule as PATCH /api/listings/:id: upcoming (scheduled) auctions can be edited too.
         if (
-          data.listing.status !== 'active' ||
+          !['active', 'scheduled'].includes(data.listing.status) ||
           data.listing.currentBid != null
         ) {
           setError('This listing can no longer be edited.');

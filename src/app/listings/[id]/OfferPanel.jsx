@@ -129,7 +129,8 @@ function BuyerView({listingId, price, offers, onChange}) {
   );
 }
 
-function SellerOffer({offer, onChange}) {
+// Also used by the seller dashboard (/selling).
+export function SellerOffer({offer, onChange}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
