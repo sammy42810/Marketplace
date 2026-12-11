@@ -7,6 +7,9 @@ out/
 .env.local
 .env.*.local
 
+# Submission zip from `npm run package`. It contains .env, so never commit it.
+Marketplace-submission.zip
+
 # Uploaded and processed images (bind-mounted into the ImageMagick container).
 storage/*
 !storage/.gitkeep
