@@ -15,3 +15,13 @@ export function userRoom(userId) {
 export function emitToUser(userId, event, data) {
   globalThis.marketplaceIo?.to(userRoom(userId.toString())).emit(event, data);
 }
+
+// Everyone viewing an auction listing joins this room (auction:join).
+export function auctionRoom(listingId) {
+  return `auction:${listingId}`;
+}
+
+// Fire-and-forget, like emitToUser.
+export function emitToAuction(listingId, event, data) {
+  globalThis.marketplaceIo?.to(auctionRoom(listingId.toString())).emit(event, data);
+}

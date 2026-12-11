@@ -1,5 +1,6 @@
 import { getDb, getMongoClient } from "./mongo.js";
 import { createNotification, emitSavedNotification } from "./notifications.js";
+import { emitToAuction } from "./realtime.js";
 import { syncListing } from "../search/sync.js";
 
 export async function runAuctionJob() {
@@ -31,6 +32,10 @@ export async function runAuctionJob() {
     );
 
     if (started) {
+      emitToAuction(started._id, "auction:status", {
+        listingId: started._id.toString(),
+        status: "active",
+      });
       await syncListing(started);
     }
   }
@@ -144,6 +149,12 @@ export async function runAuctionJob() {
         for (const notification of result.notifications) {
           emitSavedNotification(notification);
         }
+
+        // open bid panels reload the page to show the result
+        emitToAuction(result.listing._id, "auction:status", {
+          listingId: result.listing._id.toString(),
+          status: result.listing.status,
+        });
 
         await syncListing(result.listing);
       }

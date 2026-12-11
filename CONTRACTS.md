@@ -172,6 +172,8 @@ Uploads are limited to 5 attempts per minute and one concurrent upload per user.
 
 Each user can make 10 offers per minute and 5 bids per 10 seconds; more get a 429.
 
+Bids are built (KAN-51). Each bid is `{_id, listingId, bidderId, amount, createdAt, bidder: {_id, displayName} or null}`. `GET /api/listings/:id/bids` returns `{bids, serverTime}`: the newest 100 bids, newest first, and the server clock in ms since epoch. `POST` returns `{bid, currentBid}` with status 201. A bid must be at least `(currentBid ?? price) + minIncrement`; a bid that is too low, on an auction that hasn't started or has ended, or that lost a race is a 409, and bidding on your own listing is a 403.
+
 `GET /api/offers?listingId=` and `PATCH /api/offers/:id` are built (KAN-49). The GET gives the seller every offer on the listing, newest first, each with `buyer: {_id, displayName, photoUrl}`; anyone else gets only their own offers on it. The PATCH only changes a pending offer: the seller sends `accepted` or `rejected`, the buyer sends `cancelled`. Accepting runs in one transaction: the listing becomes `sold` with `buyerId`, `soldPrice` and `soldAt`, and the other pending offers become `rejected`. It sends `offer_accepted` or `offer_declined` to the buyer, and `listing_sold` to the buyers whose offers were closed by the sale.
 
 ### Messages (Planned)
@@ -274,9 +276,10 @@ Sockets use Firebase authentication. The client sends `{token}` (a Firebase ID t
 | --- | --- | --- | --- |
 | clock | Server -> Socket, on connect | {serverTime} (ms since epoch) | Existing |
 | ping | Client -> Server | Acknowledgement -> {serverTime} | Existing |
-| auction:join | Client -> Server | {listingId} | Planned |
-| auction:leave | Client -> Server | {listingId} | Planned |
-| auction:bid | Server -> Auction room | {listingId, amount, bidderId} | Planned |
+| auction:join | Client -> Server | {listingId}, ack -> {ok} or {error, status} | Existing (KAN-51) |
+| auction:leave | Client -> Server | {listingId}, ack -> {ok} | Existing (KAN-51) |
+| auction:bid | Server -> Auction room | {listingId, amount, bidderId, bid, minimumBid} | Existing (KAN-51) |
+| auction:status | Server -> Auction room | {listingId, status} (`active`, `sold` or `ended`) | Existing (KAN-51) |
 | message:new | Server -> User | {message} | Planned |
 | notification:new | Server -> User | {notification}, see section 4 | Existing (KAN-47) |
 | chat:join | Client -> Server | {conversationId}, ack -> {ok} or {error} | Existing (KAN-44) |
@@ -293,6 +296,10 @@ Chat rooms are named `chat:<conversationId>`; only the buyer and seller can join
 `chat:typing` is only relayed for a chat room the socket has joined, at most once a second per socket while `typing` is true; the sender's own socket doesn't get it back. Clients send `typing: true` every 2 seconds while the draft has text and `typing: false` when it is cleared, sent or blurred, and hide the indicator after 5 seconds without a new event. `POST /api/conversations/:id/read` emits `chat:read` when it marks at least one message read, so the sender can show a read receipt and the reader's other tabs clear the inbox unread count.
 
 Auction rooms are named `auction:<listingId>`. Being outbid has no event of its own: the bidder gets a `notification:new` of type `outbid`, and the auction room's `auction:bid` carries the live price.
+
+`auction:bid` is sent after the bid's transaction commits. `bid` is the saved bid in the same shape as `GET /api/listings/:id/bids` returns it, and `minimumBid` is the lowest amount the next bid must be. `auction:status` is sent by the auction job when it opens a scheduled auction (`active`) or closes one (`sold` or `ended`, after the transaction commits); the listing page reloads to show the result. Rooms are left on disconnect, so clients join again on every `connect` and then refetch the bid list to catch anything they missed.
+
+**Bid panel countdown (KAN-51).** The listing page counts down to the server's `startsAt`/`endsAt` using server time: `serverNow()` from `src/lib/socketClient.js`, which applies the offset from the `clock` event (KAN-29) and pings again every minute. Signed-out viewers have no socket, so the page starts from its own render time and corrects it with the `serverTime` of `GET /api/listings/:id/bids`, which they poll every 15 seconds. A wrong browser clock changes neither the countdown nor which state (upcoming, live, ended) is shown. When the countdown reaches zero the page shows "closing" until the auction job's `auction:status` arrives.
 
 ## 4. Notifications
 

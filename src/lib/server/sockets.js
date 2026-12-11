@@ -4,7 +4,7 @@ import { Server } from "socket.io";
 import { HttpError } from "./auth.js";
 import { chatRoom, findConversation, relayTyping, sendMessage } from "./chat.js";
 import { FirebaseConfigError, getAdminAuth } from "./firebaseAdmin.js";
-import { setIo, userRoom } from "./realtime.js";
+import { auctionRoom, setIo, userRoom } from "./realtime.js";
 import { findOrCreateUser } from "./users.js";
 
 export function attachSockets(httpServer) {
@@ -60,12 +60,12 @@ export function attachSockets(httpServer) {
 
     // Let users join or leave auction rooms to receive live bid updates.
     on("auction:join", ({ listingId }) => {
-      socket.join(`auction:${listingIdOr400(listingId)}`);
+      socket.join(auctionRoom(listingIdOr400(listingId)));
       return { ok: true };
     });
 
     on("auction:leave", ({ listingId }) => {
-      socket.leave(`auction:${listingIdOr400(listingId)}`);
+      socket.leave(auctionRoom(listingIdOr400(listingId)));
       return { ok: true };
     });
 
