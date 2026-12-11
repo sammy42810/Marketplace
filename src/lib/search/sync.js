@@ -1,3 +1,4 @@
+import {getCoordinates} from './location.js';
 import {LISTINGS_INDEX} from './mapping.js';
 import {ensureListingsIndex} from './client.js';
 
@@ -20,7 +21,7 @@ export function listingDocument(listing) {
     saleType: listing.saleType,
     status: listing.status,
     price: listing.price,
-    location: listing.location?.coordinates ?? null,
+    location: listing.location?.coordinates ?? getCoordinates(listing.zip),
     createdAt: listing.createdAt
   };
 }

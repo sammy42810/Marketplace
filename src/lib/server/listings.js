@@ -1,8 +1,9 @@
-import {ObjectId} from 'mongodb';
-import {HttpError} from './auth.js';
-import {getDb} from './mongo.js';
-import {syncListing} from '../search/sync.js';
-import {notifyPriceDrop} from './watchlist.js';
+import { ObjectId } from 'mongodb';
+import { HttpError } from './auth.js';
+import { getDb } from './mongo.js';
+import { syncListing } from '../search/sync.js';
+import { notifyPriceDrop } from './watchlist.js';
+import { getCoordinates } from '../search/location.js';
 
 const CATEGORIES = [
   "electronics",
@@ -260,9 +261,17 @@ export async function createListing(body, user) {
     updatedAt: now,
   };
 
+  if (!listing.location) {
+    const coordinates = getCoordinates(listing.zip);
+
+    if (coordinates) {
+      listing.location = { type: 'Point', coordinates };
+    }
+  }
+
   const listings = await listingsCollection();
-  const {insertedId} = await listings.insertOne(listing);
-  const created = {...listing, _id: insertedId};
+  const { insertedId } = await listings.insertOne(listing);
+  const created = { ...listing, _id: insertedId };
   await syncListing(created);
   return serialize(created);
 }
@@ -287,7 +296,7 @@ export async function getListing(id) {
 }
 
 export async function getSellerRating(sellerId) {
-  if (typeof sellerId !== 'string' || !OBJECT_ID.test(sellerId)) return {average: null, count: 0};
+  if (typeof sellerId !== 'string' || !OBJECT_ID.test(sellerId)) return { average: null, count: 0 };
   const db = await getDb();
   const [summary] = await db
     .collection("reviews")
@@ -390,17 +399,25 @@ export async function updateListing(id, body, user) {
 
   const listings = await listingsCollection();
   const listing = await findOwnedListing(listings, id, user);
-  const updatedAt = new Date();
 
+  if (changes.zip !== undefined && changes.zip !== listing.zip) {
+    const coordinates = getCoordinates(changes.zip);
+
+    changes.location = coordinates
+      ? { type: 'Point', coordinates }
+      : null;
+  }
+
+  const updatedAt = new Date();
   const previous = await listings.findOneAndUpdate(
     stillChangeable(listing),
-    {$set: {...changes, updatedAt}},
-    {returnDocument: 'before'}
+    { $set: { ...changes, updatedAt } },
+    { returnDocument: 'before' }
   );
 
   if (!previous) throw new HttpError(409, LOCKED);
 
-  const updated = {...previous, ...changes, updatedAt};
+  const updated = { ...previous, ...changes, updatedAt };
 
   await syncListing(updated);
 
@@ -418,7 +435,7 @@ export async function removeListing(id, user) {
     $set: { status: "removed", updatedAt: new Date() },
   });
   if (matchedCount === 0) throw new HttpError(409, LOCKED);
-  await syncListing({...listing, status: 'removed'});
+  await syncListing({ ...listing, status: 'removed' });
 }
 
 export function cardListing(listing) {
