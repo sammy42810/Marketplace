@@ -1,8 +1,8 @@
 'use client';
 
-import {useState} from 'react';
-import {useRouter} from 'next/navigation';
-import {authFetch} from '@/lib/authFetch';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/authFetch';
 import styles from './ListingForm.module.css';
 
 const CATEGORIES = [
@@ -28,7 +28,7 @@ function validMoney(value) {
     Math.abs(Math.round(amount * 100) - amount * 100) <= 0.000001;
 }
 
-export default function ListingForm({listing = null}) {
+export default function ListingForm({ listing = null }) {
   const router = useRouter();
   const editing = listing !== null;
 
@@ -49,12 +49,48 @@ export default function ListingForm({listing = null}) {
   const [dragIndex, setDragIndex] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   function handleChange(event) {
-    const {name, value} = event.target;
-    setForm(previous => ({...previous, [name]: value}));
+    const { name, value } = event.target;
+    setForm(previous => ({ ...previous, [name]: value }));
   }
+  async function uploadPhotos(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = '';
+    setError('');
 
+    if (files.length === 0) return;
+
+    if (photos.length + files.length > 8) {
+      setError('At most 8 photos are allowed.');
+      return;
+    }
+
+    if (files.some(file => file.size > 10 * 1024 * 1024)) {
+      setError('Each photo must be 10 MB or smaller.');
+      return;
+    }
+
+    const data = new FormData();
+
+    files.forEach(file => data.append('photos', file));
+
+    setUploading(true);
+
+    try {
+      const result = await authFetch('/api/listings/photos', {
+        method: 'POST',
+        body: data
+      });
+
+      setPhotos(previous => [...previous, ...result.photos]);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setUploading(false);
+    }
+  }
   function removePhoto(index) {
     setPhotos(previous => previous.filter((_, i) => i !== index));
   }
@@ -188,7 +224,7 @@ export default function ListingForm({listing = null}) {
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <fieldset disabled={loading} className={styles.fields}>
+      <fieldset disabled={loading || uploading} className={styles.fields}>
         <label>
           Title
           <input
@@ -334,6 +370,15 @@ export default function ListingForm({listing = null}) {
 
         <section>
           <h2>Photos ({photos.length}/8)</h2>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            multiple
+            onChange={uploadPhotos}
+            disabled={loading || uploading || photos.length >= 8}
+          />
+
+          {uploading && <p>Uploading photos...</p>}
           <p>Drag photos to change their order.</p>
 
           <div className={styles.photos}>
